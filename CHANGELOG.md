@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Add `PI_ORCA_RUNTIME` (`ask` default, `open`, `headless`, `auto`, `never`): worktree
+  creation and worker launch detect a stopped Orca and ask whether to open the
+  app or own a loopback-only headless `orca serve`.
 - Add `orca_worktree_create`: one new Orca worktree and branch in the session's
   repository, with setup skipped and no parent. Journaled before and after.
 - `orca_worker_start` accepts `worktree`, the name of a worktree this session

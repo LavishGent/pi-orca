@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { executable, runJson } from "./orca.ts";
+import { sharedRuntime, withRuntime } from "./runtime.ts";
 import type { Runner, Target } from "./orca.ts";
 import {
   assertLocalCaller,
@@ -112,11 +113,14 @@ export class WorktreeManager implements WorktreeCreator {
     const binary = executable(env);
     this.read =
       read ??
-      ((args, signal) =>
-        runJson(binary, [...args, "--environment", "local"], {
-          signal,
-          env: localEnvironment(env),
-        }));
+      withRuntime(
+        (args, signal) =>
+          runJson(binary, [...args, "--environment", "local"], {
+            signal,
+            env: localEnvironment(env),
+          }),
+        sharedRuntime(env),
+      );
     this.mutate =
       mutate ?? ((args, stdin) => runMutation(binary, args, stdin, { env }));
     this.canonical = canonical;

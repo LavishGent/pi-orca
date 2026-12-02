@@ -1,3 +1,4 @@
+import { useRuntimePrompt } from "./runtime-prompt.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -96,6 +97,7 @@ export function registerWorktreeTools(
     },
     executionMode: "sequential",
     async execute(_id, params, signal, _update, ctx) {
+      useRuntimePrompt(ctx);
       try {
         if (access.ready) await access.ready(ctx, signal);
       } catch {
