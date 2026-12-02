@@ -17,6 +17,7 @@ import { MailboxSetup } from "./mailbox-setup.ts";
 import type { MailboxInput, MailboxConnection } from "./mailbox-setup.ts";
 import { deliveryMarker } from "./mailbox-state.ts";
 import { registerDoctorTools } from "./doctor-tools.ts";
+import { stopSharedRuntimes } from "./runtime.ts";
 
 interface Binding {
   target: Target;
@@ -278,6 +279,7 @@ export function createExtension(
     };
     pi.on("session_shutdown", async () => {
       active = false;
+      stopSharedRuntimes();
       await stop();
     });
     pi.on("session_tree", async (_event, ctx) => {

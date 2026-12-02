@@ -304,15 +304,33 @@ guarantee. See [SECURITY.md](SECURITY.md).
 
 Set environment variables before starting Pi:
 
-| Variable                | Meaning                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| `PI_ORCA_AUTO_ATTACH=0` | Disable automatic startup; explicit commands still enforce safety checks.             |
-| `PI_ORCA_STATE_DIR`     | Absolute operator-controlled state directory, shared by instances using that runtime. |
-| `ORCA_CLI_COMMAND`      | Trusted Orca executable name or path, not a shell command.                            |
-| `PI_ORCA_GIT`           | Absolute trusted Git executable path. Default `/usr/bin/git`.                         |
+| Variable                | Meaning                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `PI_ORCA_AUTO_ATTACH=0` | Disable automatic startup; explicit commands still enforce safety checks.                    |
+| `PI_ORCA_STATE_DIR`     | Absolute operator-controlled state directory, shared by instances using that runtime.        |
+| `ORCA_CLI_COMMAND`      | Trusted Orca executable name or path, not a shell command.                                   |
+| `PI_ORCA_GIT`           | Absolute trusted Git executable path. Default `/usr/bin/git`.                                |
+| `PI_ORCA_RUNTIME`       | What to do when Orca is not running: `ask` (default), `open`, `headless`, `auto` or `never`. |
+
+#### Orca not running
+
+Worktree creation and worker launch check `orca status` first. If the runtime is
+unreachable, `PI_ORCA_RUNTIME` decides what happens:
+
+- `ask` (default): detect first, then ask you to open the app, run headless or
+  cancel. With no interactive UI nothing is started.
+- `open`: run `orca open` and wait up to 30 seconds for the runtime.
+- `headless`: start a window-less `orca serve --no-pairing --bind 127.0.0.1` owned by
+  this Pi session and stop it on session shutdown. Do not open the desktop app
+  while it runs: both use the same Orca data root. If another Pi session's
+  headless server exits, the next call here starts a new one.
+- `auto`: try `open`, then fall back to `headless`.
+- `never`: fail with a message and launch nothing.
+
+Background mailbox auto-attach and `orca_doctor` never start Orca.
 
 Orca-managed Pi identities and remote routing overrides are deliberately refused.
-The extension does not launch Orca, register repos, provision credentials or run
+Apart from the recovery above, the extension does not launch Orca, register repos, provision credentials or run
 project setup. It uses trusted local executables, not an installation-integrity
 whitelist. Strict account-bound quota selection is not implemented.
 

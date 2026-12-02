@@ -7,6 +7,7 @@ import {
   validEditFiles,
 } from "./edit-scope.ts";
 import { executable, runJson, OrcaClient, validateTarget } from "./orca.ts";
+import { sharedRuntime, withRuntime } from "./runtime.ts";
 import type { Runner, Target } from "./orca.ts";
 import {
   assertLocalCaller,
@@ -258,11 +259,14 @@ export class WorkerLauncher implements Launcher {
     const binary = executable(env);
     this.read =
       read ??
-      ((args, signal) =>
-        runJson(binary, [...args, "--environment", "local"], {
-          signal,
-          env: localEnvironment(env),
-        }));
+      withRuntime(
+        (args, signal) =>
+          runJson(binary, [...args, "--environment", "local"], {
+            signal,
+            env: localEnvironment(env),
+          }),
+        sharedRuntime(env),
+      );
     this.mutate =
       mutate ?? ((args, brief) => runMutation(binary, args, brief, { env }));
     this.canonical = canonical;
