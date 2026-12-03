@@ -1,7 +1,8 @@
 import { access, realpath, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
-import { executable, runJson } from "./orca.ts";
+import { commandText, executable, runJson } from "./orca.ts";
+import { reachable } from "./runtime.ts";
 import { assertLocalCaller, localEnvironment } from "./launch-process.ts";
 import { readGitMetadata } from "./doctor-process.ts";
 import type { ProbeContext } from "./doctor-process.ts";
@@ -41,6 +42,13 @@ interface Options {
     context: ProbeContext,
   ) => Promise<unknown>;
 }
+const probeStatus: NonNullable<Options["orca"]> = (binary, argv, ctx) =>
+  runJson(binary, argv, {
+    env: ctx.env,
+    signal: ctx.signal,
+    timeoutMs: 5000,
+    maxBytes: 65536,
+  });
 const agents = ["claude", "codex", "cursor", "opencode"];
 export function parseAgent(value: unknown): DoctorAgent | undefined {
   if (value === undefined) return undefined;
@@ -247,10 +255,30 @@ export async function diagnose(
     );
     return done();
   }
+  let orcaPath: string | undefined;
+  // After a metadata failure, name a stopped Orca instead of leaving only a generic
+  // error. Read-only status request; it never opens or starts Orca.
+  const explainRuntime = async (root: string) => {
+    if (!orcaPath || signal.aborted) return;
+    const status = await (options.orca ?? probeStatus)(
+      orcaPath,
+      ["status", "--json"],
+      { cwd: root, env: localEnvironment(env), signal },
+    ).catch(() => undefined);
+    if (reachable(status) || signal.aborted) return;
+    add(
+      "runtime",
+      "fail",
+      "Orca is not running or not reachable.",
+      `Open the Orca app yourself (or run ${commandText(["open"], env)}) and rerun diagnostics. Tools that need Orca offer to open it or run headless. No startup action was taken.`,
+    );
+  };
+  let checkedRoot = cwd;
   try {
     signal.throwIfAborted();
     if (!bounded(cwd) || !isAbsolute(cwd)) throw new Error();
     const root = await canonical(cwd);
+    checkedRoot = root;
     signal.throwIfAborted();
     if (!bounded(root) || !isAbsolute(root)) throw new Error();
     const candidate = async (id: string, name: string) => {
@@ -282,6 +310,7 @@ export async function diagnose(
         "PI_ORCA_GIT must be an absolute trusted executable path.",
       );
     const orca = await candidate("orca", executable(env, options.platform));
+    orcaPath = orca;
     if (agent) {
       if (agent === "cursor") {
         let found = await filesystemResult(
@@ -417,6 +446,7 @@ export async function diagnose(
         "Orca did not verify the same registered local worktree root.",
         "Start Orca and register this existing checkout using its official workspace guide. Do not create a replacement checkout.",
       );
+      await explainRuntime(root);
     } else
       add(
         "workspace",
@@ -433,6 +463,7 @@ export async function diagnose(
         : "A required filesystem or local metadata check failed or returned an unsupported response.",
       "Check the trusted Git/Orca installations and existing local workspace registration. No startup or recovery action was attempted.",
     );
+    await explainRuntime(checkedRoot);
   }
   return done();
 }

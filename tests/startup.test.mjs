@@ -84,6 +84,35 @@ async function fixture(fn) {
     await rm(dir, { recursive: true, force: true });
   }
 }
+test("startup ensures Orca is running before opening the mailbox and stays disconnected if it cannot", () =>
+  fixture(async (s) => {
+    const order = [];
+    s.service.open = async () => {
+      order.push("open");
+      return s.conn;
+    };
+    let ensure = async () => order.push("ensure");
+    createExtension(s.client, {}, undefined, s.service, undefined, {
+      ensure: (signal) => ensure(signal),
+    })(s.pi);
+    await s.handlers.get("session_start")({ reason: "startup" }, s.ctx);
+    await s.handlers.get("agent_start")({}, s.ctx);
+    await tick();
+    await tick();
+    assert.deepEqual(order, ["ensure", "open"]);
+    await s.commands.get("orca-watch").handler("stop", s.ctx);
+    ensure = async () => {
+      throw new Error("Orca is not running and nothing was started.");
+    };
+    await s.commands.get("orca-watch").handler("connect", s.ctx);
+    await tick();
+    assert.deepEqual(order, ["ensure", "open"]);
+    assert.ok(
+      s.notices.some((x) =>
+        x[0].includes("Orca remains disconnected: Orca is not running"),
+      ),
+    );
+  }));
 test("startup defers an unflushed session, then starts without delaying the first agent event", () =>
   fixture(async (s) => {
     const gate = deferred();

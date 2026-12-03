@@ -301,3 +301,36 @@ test("macOS never executes the Apple Git installer launcher", async () => {
   assert.equal((await override.run()).status, "blocked");
   assert.equal(override.calls.length, 0);
 });
+
+test("a failed metadata check names a stopped Orca without starting it", async () => {
+  const calls = [];
+  const down = { runtime: { reachable: false, state: "not_running" } };
+  const f = fixture({
+    orca: async (_binary, args) => {
+      calls.push(args);
+      if (args[0] === "status") return down;
+      throw new Error("not running");
+    },
+  });
+  const report = await f.run();
+  assert.equal(report.status, "blocked");
+  assert.ok(
+    report.checks.some((c) => c.id === "runtime" && c.status === "fail"),
+  );
+  assert.deepEqual(
+    calls.map((a) => a[0]),
+    ["worktree", "status"],
+  );
+});
+
+test("a running Orca adds no runtime failure when metadata fails", async () => {
+  const up = { runtime: { reachable: true, state: "ready" } };
+  const f = fixture({
+    orca: async (_binary, args) => {
+      if (args[0] === "status") return up;
+      throw new Error("unregistered");
+    },
+  });
+  const report = await f.run();
+  assert.ok(!report.checks.some((c) => c.id === "runtime"));
+});
