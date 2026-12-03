@@ -17,7 +17,13 @@ import { MailboxSetup } from "./mailbox-setup.ts";
 import type { MailboxInput, MailboxConnection } from "./mailbox-setup.ts";
 import { deliveryMarker } from "./mailbox-state.ts";
 import { registerDoctorTools } from "./doctor-tools.ts";
-import { stopSharedRuntimes } from "./runtime.ts";
+import { sharedRuntime, stopSharedRuntimes } from "./runtime.ts";
+import { useRuntimePrompt } from "./runtime-prompt.ts";
+
+// Brings Orca up (after asking, per PI_ORCA_RUNTIME) before mailbox setup.
+export interface RuntimeGate {
+  ensure(signal?: AbortSignal): Promise<void>;
+}
 
 interface Binding {
   target: Target;
@@ -51,6 +57,7 @@ export function createExtension(
   launcher: Launcher = new WorkerLauncher({ env }),
   setup?: MailboxSetup,
   worktrees: WorktreeCreator = new WorktreeManager({ env }),
+  runtime?: RuntimeGate,
 ): ExtensionFactory {
   return function piOrca(pi) {
     registerInventoryTool(pi, new CoordinatorClient({ env }));
@@ -208,6 +215,11 @@ export function createExtension(
       const job = (async () => {
         await previous;
         if (!valid()) return;
+        if (runtime) {
+          useRuntimePrompt(ctx);
+          await runtime.ensure(controller.signal);
+          if (!valid()) return;
+        }
         const connection = await setup.open(
           request,
           controller.signal,
@@ -516,4 +528,11 @@ export function createExtension(
   };
 }
 const setup = new MailboxSetup();
-export default createExtension(setup.client, process.env, undefined, setup);
+export default createExtension(
+  setup.client,
+  process.env,
+  undefined,
+  setup,
+  undefined,
+  { ensure: (signal) => sharedRuntime(process.env).ensure(signal) },
+);
